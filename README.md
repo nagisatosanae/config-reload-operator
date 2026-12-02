@@ -9,6 +9,10 @@
 Reload an app's config with a signal when its ConfigMap changes. The Pod is
 not replaced.
 
+## Technical Overview
+
+[View Presentation Slides](https://nagisatosanae.github.io/config-reload-operator/technical%20overview%20slides.html)
+
 ## Background
 
 Many apps do not notice when their config files change. But they read the
