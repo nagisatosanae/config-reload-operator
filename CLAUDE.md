@@ -104,7 +104,7 @@ make docker-build IMG=manager:dev     # manager 이미지
 
 - watcher: 표준 `testing` 패키지. kubelet의 `..data` 심볼릭 링크 교체를 임시 디렉터리에서 흉내 낸다. 시작 스크립트 테스트는 실제 스크립트를 돌리고, 테스트 바이너리가 watcher 역할을 한다.
 - controller와 웹훅: Ginkgo + Gomega + envtest(실제 API 서버와 etcd). 스위트는 패키지마다 하나씩 셋이다(`internal/controller`, `internal/webhook/v1`, `internal/webhook/v1alpha1`). controller 스위트에도 Pod 웹훅을 올린다. controller가 세는 표시를 웹훅이 실제로 남기게 하기 위해서다. `-short`를 주면 envtest 스위트는 건너뛴다. 웹훅과 Deployment 검사는 envtest API 서버가 실제로 부른다. envtest에는 ReplicaSet controller가 없으므로, 테스트가 ReplicaSet이 만드는 모양의 Pod를 직접 만든다.
-- e2e: Ginkgo, 빌드 태그 `e2e`. `make test-e2e`가 kind 클러스터를 만들고(kind는 `bin/`에 받는다), 테스트가 이 체크아웃으로 manager와 demo-fluentd 이미지를 빌드해 kind에 넣고, 차트를 quick start와 같은 이름으로 설치한다. 그다음 README의 quick start를 그 파일 그대로(`demo/fluentd/k8s.yaml`, 샘플 정책) 따라간다. 바꾸는 것은 데모 이미지 줄과 `sed`로 하던 글자 바꾸기뿐이다. 그래서 quick start의 파일이나 watcher 로그 문구를 바꾸면 e2e도 같이 본다. kubectl과 helm은 모두 `--context kind-<KIND_CLUSTER>`로 그 클러스터만 가리킨다. Docker, kubectl, helm이 필요하다.
+- e2e: Ginkgo, 빌드 태그 `e2e`. `make test-e2e`가 kind 클러스터를 만들고(kind는 `bin/`에 받는다), 테스트가 이 체크아웃으로 manager와 demo-fluentd 이미지를 빌드해 kind에 넣고, 차트를 quick start와 같은 이름으로 설치한다. 그다음 README의 quick start를 그 파일 그대로(`demo/fluentd/k8s.yaml`, 샘플 정책) 따라간다. 바꾸는 것은 데모 이미지 줄과 `sed`로 하던 글자 바꾸기뿐이다. 그래서 quick start의 파일, watcher 로그 문구(`watching … for pid`, `sending SIGHUP`, `check failed, not reloading`), 웹훅의 거부 메시지(`no ConfigReloadPolicy in namespace … points at Deployment …`)를 바꾸면 e2e도 같이 고친다. 테스트는 끝날 때 `demo` 네임스페이스, operator, CRD를 지우므로 `KIND_CLUSTER`에는 다른 것이 없는 클러스터를 준다. kubectl과 helm은 모두 `--context kind-<KIND_CLUSTER>`로 그 클러스터만 가리킨다. Docker, kubectl, helm이 필요하다.
 - 동작을 바꾸면 테스트도 같이 바꾼다. README의 테스트 개수 표와 어긋나면 표도 맞춘다.
 
 ## 브랜치와 릴리스

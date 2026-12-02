@@ -121,8 +121,8 @@ var _ = Describe("The quick start", Ordered, func() {
 
 	It("reloads while the webhook and the controller are stopped", func() {
 		By("stopping the webhook and the controller")
-		scaleOperator(0)
-		DeferCleanup(scaleOperator, 1)
+		stop(release)
+		stop(release + "-webhook")
 		Eventually(func() (string, error) {
 			return tryKubectl("get", "pods", "-n", controllerNamespace, "-o", "name")
 		}).Should(BeEmpty())
@@ -185,19 +185,16 @@ func apply(manifest string) {
 	Expect(err).NotTo(HaveOccurred())
 }
 
-// scaleOperator sets the number of webhook and controller Pods and waits
-// for them. The chart starts two webhook Pods and one controller Pod.
-func scaleOperator(controllerPods int) {
+// stop scales a Deployment of the operator to zero. When the step ends, it
+// gets back the number of Pods it had, and the step waits for them.
+func stop(deployment string) {
 	GinkgoHelper()
-	webhookPods := 2 * controllerPods
-	kubectl("scale", "deployment/"+release, "-n", controllerNamespace,
-		fmt.Sprintf("--replicas=%d", controllerPods))
-	kubectl("scale", "deployment/"+release+"-webhook", "-n", controllerNamespace,
-		fmt.Sprintf("--replicas=%d", webhookPods))
-	if controllerPods > 0 {
-		kubectl("rollout", "status", "deployment/"+release, "-n", controllerNamespace, "--timeout=2m")
-		kubectl("rollout", "status", "deployment/"+release+"-webhook", "-n", controllerNamespace, "--timeout=2m")
-	}
+	replicas := kubectl("get", "deployment", deployment, "-n", controllerNamespace, "-o", "jsonpath={.spec.replicas}")
+	kubectl("scale", "deployment/"+deployment, "-n", controllerNamespace, "--replicas=0")
+	DeferCleanup(func() {
+		kubectl("scale", "deployment/"+deployment, "-n", controllerNamespace, "--replicas="+replicas)
+		kubectl("rollout", "status", "deployment/"+deployment, "-n", controllerNamespace, "--timeout=2m")
+	})
 }
 
 // expectSamePod checks that the demo Pod is the one we started with, and

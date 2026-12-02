@@ -389,7 +389,8 @@ API server and etcd on your machine with envtest. No cluster is needed, and
 builds the manager and the demo image from your checkout, installs the chart
 and follows the steps with the files of the quick start. It needs Docker,
 `kubectl` and `helm`, and takes about 7 minutes. The cluster is deleted
-when the test passes. When it fails, the cluster stays for a look, and
+when the test passes. When it fails, the test prints the state of the
+cluster before it cleans up, and the cluster stays for the next run.
 `make cleanup-test-e2e` deletes it.
 
 | Part | Tests | What they cover |

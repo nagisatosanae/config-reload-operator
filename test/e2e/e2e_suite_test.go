@@ -46,11 +46,14 @@ const (
 	release             = "config-reload-operator"
 	controllerNamespace = "config-reload-operator-system"
 	chart               = "charts/config-reload-operator"
+	crd                 = "configreloadpolicies.reload.nagisatosanae.github.io"
 )
 
 var (
 	// kindCluster is the kind cluster the test runs on. Every kubectl and
-	// helm command names it, so the test never touches another cluster.
+	// helm command names it, so the test never touches another cluster. Give
+	// it a cluster of its own: at the end the test deletes the namespace
+	// "demo", the operator and its CRD there.
 	kindCluster = os.Getenv("KIND_CLUSTER")
 	// kind is the kind command. "make test-e2e" sets it to bin/kind.
 	kind = os.Getenv("KIND")
@@ -96,6 +99,9 @@ var _ = AfterSuite(func() {
 	report(output("helm", onCluster("--kube-context",
 		"uninstall", release, "--namespace", controllerNamespace, "--ignore-not-found", "--wait")...))
 	report(tryKubectl("delete", "namespace", controllerNamespace, "--ignore-not-found", "--timeout=2m"))
+	// Helm installs the CRD but never updates or deletes it. Without this, a
+	// kept cluster would run the next test with the CRD of this run.
+	report(tryKubectl("delete", "crd", crd, "--ignore-not-found", "--timeout=2m"))
 })
 
 // kubectl runs kubectl on the test cluster and fails the test if it fails.
