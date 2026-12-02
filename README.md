@@ -250,7 +250,12 @@ kubectl logs -n demo deploy/fluentd-demo --tail=1
 kubectl delete -f config/samples/reload_v1alpha1_configreloadpolicy.yaml
 kubectl delete -f demo/fluentd/k8s.yaml
 helm uninstall config-reload-operator --namespace config-reload-operator-system
+kubectl delete crd configreloadpolicies.reload.nagisatosanae.github.io
 ```
+
+Helm does not delete the CRD, so the last line does. It also deletes every
+ConfigReloadPolicy in the cluster. Leave it out on a cluster where others
+use the operator.
 
 **Start again.** After the clean-up you can go back to step 1. On a kind
 cluster you can also throw the cluster away and make a new one. That takes
