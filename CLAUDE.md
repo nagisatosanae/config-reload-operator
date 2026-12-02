@@ -31,6 +31,7 @@ reload는 부가 기능이다. 온전하게 동작해야 하지만, 이 기능 �
 | `charts/config-reload-operator/` | Helm 차트. 공식 설치 경로다. |
 | `config/` | controller-gen이 만든 CRD와 RBAC, 샘플 정책. |
 | `demo/fluentd/` | 데모 이미지(Fluentd + watcher)와 매니페스트. |
+| `test/e2e/` | kind 클러스터에서 README의 quick start를 돌리는 e2e 테스트. 빌드 태그 `e2e`가 있을 때만 빌드된다. |
 | `docs/` | 추가 문서. 설계 이유는 [docs/design.md](docs/design.md), 이미지와 릴리스 방법은 [docs/images.md](docs/images.md). |
 | `notes/`, `reference/` | 개인 학습 노트와 작업용 참고 파일. git에 들어가지 않는다. |
 
@@ -77,7 +78,9 @@ reload는 부가 기능이다. 온전하게 동작해야 하지만, 이 기능 �
 
 ```sh
 go test -short ./...                  # 빠른 테스트: 순수 Go 테스트만 (envtest 건너뜀)
-make test                             # 전체: manifests, generate, fmt, vet 후 envtest 포함
+make test                             # 전체: manifests, generate, fmt, vet 후 envtest 포함 (e2e는 빼고)
+make test-e2e                         # kind 클러스터를 만들어 e2e를 돌리고, 통과하면 클러스터를 지운다
+make cleanup-test-e2e                 # e2e가 실패해서 남은 kind 클러스터를 지운다
 go test ./cmd/watcher/ -run TestName  # watcher 테스트 하나만
 make lint                             # golangci-lint
 make lint-fix                         # 자동 수정까지
@@ -95,19 +98,19 @@ make docker-build IMG=manager:dev     # manager 이미지
 - controller의 RBAC 마커를 고치면 차트의 `templates/rbac.yaml`도 같은 규칙으로 맞춘다. 웹훅용 권한은 차트에만 있다.
 - 이미지 셋 모두 Go 빌드를 Dockerfile의 첫 단계에서 한다. watcher 빌드는 `cmd/watcher/Dockerfile`과 `demo/fluentd/Dockerfile` 양쪽에 같은 내용으로 있다. 하나를 바꾸면 다른 쪽도 같이 바꾼다. `.dockerignore`가 기본으로 모든 파일을 빼므로, 이미지에 넣을 파일은 거기에 다시 넣어 줘야 한다.
 - 텍스트 파일은 LF로 저장한다(`.gitattributes`). 시작 스크립트가 CRLF면 container가 뜨지 않는다.
-- e2e 테스트는 없다. 전체 흐름은 README의 quick start로 직접 확인한다.
-- `kubebuilder create ...`는 이 저장소에서 끝까지 돌지 않는다. `cmd/main.go`와 `test/e2e/`를 찾는데 둘 다 없다. 새 조각은 저장소의 구조에 맞춰 손으로 쓴다. 손으로 쓰더라도 kubebuilder가 만드는 자리와 이름을 따른다: 웹훅은 `internal/webhook/<버전>/<kind>_webhook.go`, 타입은 `<Kind>Defaulter`와 `<Kind>Validator`, 등록 함수는 `Setup<Kind>WebhookWithManager`. 진입점만 다르다. 바이너리가 둘이라 `cmd/main.go`가 아니라 `cmd/manager/main.go`다. 웹훅 설정도 `+kubebuilder:webhook` 마커가 아니라 차트 템플릿에 직접 쓴다.
+- `kubebuilder create ...`는 이 저장소에서 끝까지 돌지 않는다. `cmd/main.go`를 찾는데 없다. `test/e2e/`도 kubebuilder가 만든 모양이 아니다. 새 조각은 저장소의 구조에 맞춰 손으로 쓴다. 손으로 쓰더라도 kubebuilder가 만드는 자리와 이름을 따른다: 웹훅은 `internal/webhook/<버전>/<kind>_webhook.go`, 타입은 `<Kind>Defaulter`와 `<Kind>Validator`, 등록 함수는 `Setup<Kind>WebhookWithManager`. 진입점만 다르다. 바이너리가 둘이라 `cmd/main.go`가 아니라 `cmd/manager/main.go`다. 웹훅 설정도 `+kubebuilder:webhook` 마커가 아니라 차트 템플릿에 직접 쓴다.
 
 ## 테스트
 
 - watcher: 표준 `testing` 패키지. kubelet의 `..data` 심볼릭 링크 교체를 임시 디렉터리에서 흉내 낸다. 시작 스크립트 테스트는 실제 스크립트를 돌리고, 테스트 바이너리가 watcher 역할을 한다.
 - controller와 웹훅: Ginkgo + Gomega + envtest(실제 API 서버와 etcd). 스위트는 패키지마다 하나씩 셋이다(`internal/controller`, `internal/webhook/v1`, `internal/webhook/v1alpha1`). controller 스위트에도 Pod 웹훅을 올린다. controller가 세는 표시를 웹훅이 실제로 남기게 하기 위해서다. `-short`를 주면 envtest 스위트는 건너뛴다. 웹훅과 Deployment 검사는 envtest API 서버가 실제로 부른다. envtest에는 ReplicaSet controller가 없으므로, 테스트가 ReplicaSet이 만드는 모양의 Pod를 직접 만든다.
+- e2e: Ginkgo, 빌드 태그 `e2e`. `make test-e2e`가 kind 클러스터를 만들고(kind는 `bin/`에 받는다), 테스트가 이 체크아웃으로 manager와 demo-fluentd 이미지를 빌드해 kind에 넣고, 차트를 quick start와 같은 이름으로 설치한다. 그다음 README의 quick start를 그 파일 그대로(`demo/fluentd/k8s.yaml`, 샘플 정책) 따라간다. 바꾸는 것은 데모 이미지 줄과 `sed`로 하던 글자 바꾸기뿐이다. 그래서 quick start의 파일이나 watcher 로그 문구를 바꾸면 e2e도 같이 본다. kubectl과 helm은 모두 `--context kind-<KIND_CLUSTER>`로 그 클러스터만 가리킨다. Docker, kubectl, helm이 필요하다.
 - 동작을 바꾸면 테스트도 같이 바꾼다. README의 테스트 개수 표와 어긋나면 표도 맞춘다.
 
 ## 브랜치와 릴리스
 
 - 기본 브랜치는 `main`, 평소 작업은 `develop`에서 한다.
-- GitHub Actions: push와 PR마다 `test.yml`, `lint.yml`이 돈다. `v*` 태그를 push하면 `images.yml`이 `watcher`, `demo-fluentd`, `manager` 이미지를 ghcr.io에 올린다.
+- GitHub Actions: push와 PR마다 `test.yml`, `test-e2e.yml`, `lint.yml`이 돈다. `v*` 태그를 push하면 `images.yml`이 `watcher`, `demo-fluentd`, `manager` 이미지를 ghcr.io에 올린다.
 - 릴리스할 때 버전을 맞춰야 하는 곳: `charts/config-reload-operator/Chart.yaml`(`version`, `appVersion`), `demo/fluentd/k8s.yaml`의 이미지 태그, README와 `docs/images.md`와 `cmd/watcher/Dockerfile` 주석의 watcher 이미지 태그.
 - operator와 watcher는 같은 버전끼리 쓴다. env 이름이 둘 사이의 약속이기 때문이다.
 

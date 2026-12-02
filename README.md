@@ -376,7 +376,8 @@ calls, so its tests do not run on Windows or macOS.
 
 ```sh
 go test -short ./...   # fast: plain Go tests only, a few seconds
-make test              # everything
+make test              # everything but the e2e test
+make test-e2e          # the quick start on a kind cluster
 make lint              # golangci-lint
 ```
 
@@ -384,20 +385,24 @@ make lint              # golangci-lint
 API server and etcd on your machine with envtest. No cluster is needed, and
 `make` downloads the two binaries the first time.
 
+`make test-e2e` runs the quick start above on a kind cluster of its own. It
+builds the manager and the demo image from your checkout, installs the chart
+and follows the steps with the files of the quick start. It needs Docker,
+`kubectl` and `helm`, and takes about 7 minutes. The cluster is deleted
+when the test passes. When it fails, the cluster stays for a look, and
+`make cleanup-test-e2e` deletes it.
+
 | Part | Tests | What they cover |
 |---|---|---|
 | watcher | 25 Go tests | Content hash with the kubelet's symlink layout, quiet time, the check command, settings from the environment, the start script, a watch process that fails without hurting the app. |
 | webhook and controller | 78 envtest cases and 8 Go tests | Defaults and bad values at the API server, a second policy for a Deployment, what the webhook puts on a new Pod, every reason a Pod is rejected and the same Pods under Ignore, the same check when a Deployment is applied, the Pod counts in the status, every not-ready reason, nothing written to a Deployment or to a Pod that runs. |
+| everything together | 6 e2e steps | The demo Deployment turned down without a policy, the settings on the new Pod, a reload in the same Pod, a broken config kept out, a reload while the webhook and the controller are stopped, the running Pod left alone when the policy is deleted. |
 
-GitHub Actions runs the tests and the linter on every push.
+GitHub Actions runs the tests, the e2e test and the linter on every push.
 
-**What the tests do not cover.** No automated test runs the whole chain on a
-real cluster: the kubelet, Fluentd, the images and the Helm chart together.
-The parts are tested one by one. The watcher tests copy what the kubelet
-does when it swaps the files, in a temporary directory. The webhook and
-controller tests use a real API server. Joining the parts is checked by hand
-with the quick start above. An end-to-end test on a kind cluster is the next
-thing to add.
+**What the tests do not cover.** The e2e test uses the chart's default
+values, so `failurePolicy` is `Fail`. `Ignore` is covered by the envtest
+cases only. An upgrade from an older release is not tested.
 
 ## Limits
 
