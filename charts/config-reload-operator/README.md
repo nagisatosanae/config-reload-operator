@@ -99,30 +99,13 @@ upgrade:
 kubectl apply -f charts/config-reload-operator/crds/
 ```
 
-Coming from version 0.1: write your policies again in the form of this
-version, with `spec.containers`, and put the annotation on the Pod
-template. Images must be built again with the start script, see
-`docs/images.md` in the repository. Policies made by 0.1 carry a finalizer.
-The controller of this version takes it off. The `WATCH_*` env that 0.1 put
-on your Deployments stays there. Nothing reads it any more, so take it off
-yourself.
-
-Coming from version 0.2.0 or 0.2.1: write your policies again. A policy
-now lists its containers under `spec.containers`, and a Deployment has one
-policy. Save your policies first, with
-`kubectl get configreloadpolicies -A -o yaml`. Once the new CRD is applied,
-the fields that moved are no longer shown. Then apply the CRD, upgrade, and
-apply each policy in the new form under the name it has. If a Deployment
-had one policy for each container, put the containers into one of them and
-delete the others. From the moment the CRD is applied until the chart is
-upgraded and the policy is written again, the policy reports
-`ContainerNotFound`, and a new Pod of its Deployment is rejected, or starts
-without the settings with `Ignore`. Pods that run keep their settings. They count as `Outdated` until they are
-replaced, because the webhook now writes a hash of what the policy says
-about each container on the Pod, and the controller compares it. From now
-on a Pod counts as `Outdated` when it carries settings that differ from
-the policy as it is now. A policy that is deleted and made again with the
-same content finds its Pods `Injected`.
+An upgrade from version 0.1 or 0.2 is not supported. Their policies have
+another form. Uninstall the old release, delete its policies and the CRD,
+and install this version as new. A policy made by 0.1 carries the finalizer
+`reload.nagisatosanae.github.io/revert`, and nothing takes it off any more.
+Remove it yourself before you delete the policy. Images made for 0.1 must
+be built again with the start script, see `docs/images.md` in the
+repository.
 
 ## Uninstall
 

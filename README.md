@@ -405,7 +405,7 @@ cluster before it cleans up, and the cluster stays for the next run.
 | Part | Tests | What they cover |
 |---|---|---|
 | watcher | 25 Go tests | Content hash with the kubelet's symlink layout, quiet time, the check command, settings from the environment, the start script, a watch process that fails without hurting the app. |
-| webhook and controller | 78 envtest cases and 8 Go tests | Defaults and bad values at the API server, a second policy for a Deployment, what the webhook puts on a new Pod, every reason a Pod is rejected and the same Pods under Ignore, the same check when a Deployment is applied, the Pod counts in the status, every not-ready reason, nothing written to a Deployment or to a Pod that runs. |
+| webhook and controller | 76 envtest cases and 8 Go tests | Defaults and bad values at the API server, a second policy for a Deployment, what the webhook puts on a new Pod, every reason a Pod is rejected and the same Pods under Ignore, the same check when a Deployment is applied, the Pod counts in the status, every not-ready reason, nothing written to a Deployment or to a Pod that runs. |
 | everything together | 6 e2e steps | The demo Deployment turned down without a policy, the settings on the new Pod, a reload in the same Pod, a broken config kept out, a reload while the webhook and the controller are stopped, the running Pod left alone when the policy is deleted. |
 
 GitHub Actions runs the tests, the e2e test and the linter on every push.

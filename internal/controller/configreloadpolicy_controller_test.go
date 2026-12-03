@@ -31,7 +31,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	reloadv1alpha1 "github.com/nagisatosanae/config-reload-operator/api/v1alpha1"
-	"github.com/nagisatosanae/config-reload-operator/internal/settings"
 	"github.com/nagisatosanae/config-reload-operator/internal/testutil"
 )
 
@@ -277,29 +276,6 @@ var _ = Describe("ConfigReloadPolicy controller", func() {
 		Expect(getPolicy("grown-reload").Status.InjectedPods).To(BeEquivalentTo(1))
 	})
 
-	It("reports a Pod that an earlier version marked as outdated", func() {
-		create(testutil.NewDeployment("marked"))
-		create(testutil.NewPolicy("marked-reload", "marked"))
-		pol := getPolicy("marked-reload")
-		// Versions 0.2.0 and 0.2.1 wrote the name and the generation of the
-		// policy, and 0.2.1 its UID too. A policy of that time has to be
-		// written again for this version, so such a mark never stands for
-		// the settings of now. The webhook leaves a Pod alone that has a
-		// mark.
-		for _, mark := range []string{"marked-reload@1", "marked-reload@1@" + string(pol.UID)} {
-			pod := testutil.NewPod("marked")
-			pod.Annotations[settings.InjectedAnnotation] = mark
-			create(pod)
-		}
-
-		_, err := runReconcile("marked-reload")
-		Expect(err).NotTo(HaveOccurred())
-		status := getPolicy("marked-reload").Status
-		Expect(status.Pods).To(BeEquivalentTo(2))
-		Expect(status.InjectedPods).To(BeZero())
-		Expect(readyCondition("marked-reload").Reason).To(Equal(reasonOutdated))
-	})
-
 	It("counts only Pods of its own Deployment that ask for the settings and are not on their way out", func() {
 		create(testutil.NewDeployment("picky"))
 		create(testutil.NewPolicy("picky-reload", "picky"))
@@ -506,27 +482,23 @@ var _ = Describe("ConfigReloadPolicy controller", func() {
 		Expect(k8sClient.Update(ctx, pol)).To(Succeed())
 	})
 
-	It("takes the finalizer of version 0.1 off a policy", func() {
-		create(testutil.NewDeployment("old"))
-		pol := testutil.NewPolicy("old-reload", "old")
-		pol.Finalizers = []string{oldFinalizer}
+	It("writes nothing to a policy that is being deleted", func() {
+		create(testutil.NewDeployment("going"))
+		// The operator puts no finalizer on a policy, but another tool may.
+		// Then a deleted policy stays until that tool lets it go.
+		pol := testutil.NewPolicy("going-reload", "going")
+		pol.Finalizers = []string{testutil.HoldFinalizer}
 		create(pol)
-
-		_, err := runReconcile("old-reload")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(getPolicy("old-reload").Finalizers).To(BeEmpty())
-		Expect(readyCondition("old-reload").Status).To(Equal(metav1.ConditionTrue))
-	})
-
-	It("lets a policy go that was deleted while it still had that finalizer", func() {
-		pol := testutil.NewPolicy("stuck-reload", "stuck")
-		pol.Finalizers = []string{oldFinalizer}
-		create(pol)
+		DeferCleanup(func() {
+			held := getPolicy("going-reload")
+			held.Finalizers = nil
+			Expect(k8sClient.Update(ctx, held)).To(Succeed())
+		})
 		Expect(k8sClient.Delete(ctx, pol)).To(Succeed())
-		Expect(policyExists("stuck-reload")).To(BeTrue(), "the finalizer holds it")
 
-		_, err := runReconcile("stuck-reload")
+		result, err := runReconcile("going-reload")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(policyExists("stuck-reload")).To(BeFalse())
+		Expect(result).To(Equal(ctrl.Result{}), "no need to look again")
+		Expect(getPolicy("going-reload").Status.Conditions).To(BeEmpty())
 	})
 })

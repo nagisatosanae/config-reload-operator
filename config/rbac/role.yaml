@@ -27,7 +27,6 @@ rules:
   verbs:
   - get
   - list
-  - update
   - watch
 - apiGroups:
   - reload.nagisatosanae.github.io

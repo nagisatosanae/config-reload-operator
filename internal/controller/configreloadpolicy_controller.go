@@ -30,7 +30,6 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -41,9 +40,8 @@ import (
 
 // ConfigReloadPolicyReconciler reports the state of a ConfigReloadPolicy.
 //
-// It writes nothing but the status of the policy, and it takes the
-// finalizer of version 0.1 off a policy that still has it. The settings are
-// put on new Pods by the webhook, see PodDefaulter in internal/webhook/v1. A
+// It writes nothing but the status of the policy. The settings are put on
+// new Pods by the webhook, see PodDefaulter in internal/webhook/v1. A
 // Deployment and its Pods are only read, and a Pod that runs is never
 // touched.
 type ConfigReloadPolicyReconciler struct {
@@ -63,11 +61,6 @@ const (
 	// A Pod that comes or goes wakes the controller up at once. A change of
 	// the Deployment does not, so it is seen this late at the latest.
 	resyncAfter = 5 * time.Minute
-
-	// oldFinalizer was put on policies by version 0.1, which took its env
-	// off the Deployment before a policy could go. Nothing is taken off any
-	// more, so the finalizer is only removed.
-	oldFinalizer = "reload.nagisatosanae.github.io/revert"
 )
 
 // Reasons shown in the Ready condition.
@@ -88,7 +81,7 @@ const (
 // is now. It ends with the name of the Deployment.
 const replaceHint = "They get the current settings when they are replaced, for example by: kubectl rollout restart deployment/"
 
-// +kubebuilder:rbac:groups=reload.nagisatosanae.github.io,resources=configreloadpolicies,verbs=get;list;watch;update
+// +kubebuilder:rbac:groups=reload.nagisatosanae.github.io,resources=configreloadpolicies,verbs=get;list;watch
 // +kubebuilder:rbac:groups=reload.nagisatosanae.github.io,resources=configreloadpolicies/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
@@ -101,25 +94,18 @@ const replaceHint = "They get the current settings when they are replaced, for e
 // when all of them do. Otherwise the reason and the message say what is
 // missing. Nothing else is written, so it is safe to run again and again.
 func (r *ConfigReloadPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	// 1. Read the policy. If it is gone, there is nothing to do.
+	// 1. Read the policy. If it is gone, or is being deleted, there is
+	// nothing to do. The operator puts no finalizer on a policy, but another
+	// tool may, and then a deleted policy stays for a while.
 	var policy reloadv1alpha1.ConfigReloadPolicy
 	if err := r.Get(ctx, req.NamespacedName, &policy); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
-	}
-
-	// 2. A policy made by 0.1 may still carry its finalizer. Take it off, so
-	// the policy can be deleted. Deleting a policy changes nothing else:
-	// Pods that run keep their settings.
-	if controllerutil.RemoveFinalizer(&policy, oldFinalizer) {
-		if err := r.Update(ctx, &policy); err != nil {
-			return ctrl.Result{}, err
-		}
 	}
 	if !policy.DeletionTimestamp.IsZero() {
 		return ctrl.Result{}, nil
 	}
 
-	// 3. Read the Deployment the policy points at.
+	// 2. Read the Deployment the policy points at.
 	var dep appsv1.Deployment
 	depKey := types.NamespacedName{Namespace: policy.Namespace, Name: policy.Spec.WorkloadRef.Name}
 	if err := r.Get(ctx, depKey, &dep); err != nil {
@@ -131,12 +117,7 @@ func (r *ConfigReloadPolicyReconciler) Reconcile(ctx context.Context, req ctrl.R
 	}
 	template := &dep.Spec.Template
 
-	// 4. Every container the policy names must be in the Pod template. A
-	// policy written for an earlier version has no list of containers.
-	if len(policy.Spec.Containers) == 0 {
-		msg := "the policy names no container. Write it again with spec.containers"
-		return r.report(ctx, &policy, counts{}, metav1.ConditionFalse, reasonContainerNotFound, msg)
-	}
+	// 3. Every container the policy names must be in the Pod template.
 	for i := range policy.Spec.Containers {
 		name := policy.Spec.Containers[i].Name
 		if settings.ContainerIndex(&template.Spec, name) < 0 {
@@ -145,7 +126,7 @@ func (r *ConfigReloadPolicyReconciler) Reconcile(ctx context.Context, req ctrl.R
 		}
 	}
 
-	// 5. The Pod template must ask for the settings. Without the annotation
+	// 4. The Pod template must ask for the settings. Without the annotation
 	// the API server does not send the Pods to the webhook.
 	if !settings.AskedFor(template.Annotations) {
 		msg := fmt.Sprintf("the Pod template of Deployment %q does not have the annotation %s: \"true\"",
@@ -153,7 +134,7 @@ func (r *ConfigReloadPolicyReconciler) Reconcile(ctx context.Context, req ctrl.R
 		return r.report(ctx, &policy, counts{}, metav1.ConditionFalse, reasonNotOptedIn, msg)
 	}
 
-	// 6. Count the Pods, and say what was found.
+	// 5. Count the Pods, and say what was found.
 	n, err := r.countPods(ctx, &dep, &policy)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -202,7 +183,7 @@ func (r *ConfigReloadPolicyReconciler) countPods(
 
 	// The mark of a Pod that carries the settings of the policy as it is
 	// now. Any other mark means other settings: the policy was changed
-	// after the Pod was made, or an earlier version marked the Pod.
+	// after the Pod was made.
 	want := settings.MarkFor(policy)
 
 	var n counts
