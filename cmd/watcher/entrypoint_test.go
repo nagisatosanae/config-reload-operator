@@ -255,7 +255,8 @@ func TestHealthcheckWithoutDirSucceeds(t *testing.T) {
 }
 
 func TestWatcherRefusesToStartAnApp(t *testing.T) {
-	// This is how an image made for 0.1 calls the watcher.
+	// This is how tools like tini are given the app. The watcher is not
+	// one of them.
 	cmd := exec.Command(newImage(t, true).watcher, "--", "sleep", "30")
 	cmd.Env = env("")
 	out, err := cmd.CombinedOutput()

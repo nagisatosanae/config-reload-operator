@@ -75,10 +75,6 @@ Two things turn the reload off without a message:
 The script starts no watcher until the operator sets `CONFIG_RELOAD_DIR` on
 the container, so the image is safe to run without a policy.
 
-An image made for version 0.1 used the watcher itself as the start command
-(`watcher -- COMMAND`). The watcher of this version does not start the
-app. Called that way it stops with a message that names the start script.
-
 ## Build locally
 
 Every image builds its Go binary inside Docker, in a first stage. So you

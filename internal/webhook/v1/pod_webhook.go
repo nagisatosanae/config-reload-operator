@@ -161,10 +161,6 @@ func (d *PodDefaulter) injectFor(ctx context.Context, namespace, deployment stri
 			policies[0].Name, policies[1].Name, deployment)
 	}
 	policy := &policies[0]
-	// A policy written for an earlier version has no list of containers.
-	if len(policy.Spec.Containers) == 0 {
-		return nil, fmt.Errorf("policy %q names no container. Write it again with spec.containers", policy.Name)
-	}
 
 	out := pod.DeepCopy()
 	for i := range policy.Spec.Containers {

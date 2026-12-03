@@ -42,14 +42,14 @@ reload는 부가 기능이다. 온전하게 동작해야 하지만, 이 기능 �
 - **앱이 PID 1이다.** 이미지의 시작 명령은 `watcher-entrypoint.sh`다. `CONFIG_RELOAD_DIR`가 있으면 같은 폴더의 `watcher`를 백그라운드로 띄우고, `exec "$@"`로 앱이 된다. watcher는 앱의 자식이고, 시그널을 부모에게 보낸다. 이미지가 원래 `tini` 같은 init으로 시작하면 그 init이 PID 1이다. 데모의 Fluentd 이미지가 그렇다. watcher는 tini의 자식이고, tini가 시그널을 Fluentd에 넘긴다.
 - **watcher의 어떤 실패도 앱을 내리면 안 된다.** watcher 실행 파일이 없어도 스크립트는 앱을 띄운다. 감시가 멈추면 watcher가 스스로 다시 시도하고, panic도 잡는다. 스크립트에 앱 시작을 막을 수 있는 것을 넣지 않는다.
 - **`CONFIG_RELOAD_DIR`가 없으면** 스크립트는 watcher를 띄우지 않는다. 정책이 없어도 이미지가 그대로 동작해야 한다.
-- **watcher는 앱을 띄우지 않는다.** 인자 없이 실행하면 감시하고, `--healthcheck`는 watch 프로세스가 살아 있는지 알려 준다. 그 밖의 인자(0.1 방식의 `watcher -- 명령`)나 PID 1로 실행되면 시작 스크립트를 쓰라는 메시지를 내고 끝난다.
+- **watcher는 앱을 띄우지 않는다.** 인자 없이 실행하면 감시하고, `--healthcheck`는 watch 프로세스가 살아 있는지 알려 준다. 그 밖의 인자(예: `watcher -- 명령`)나 PID 1로 실행되면 시작 스크립트를 쓰라는 메시지를 내고 끝난다.
 - **환경 변수 계약**: `CONFIG_RELOAD_DIR`, `CONFIG_RELOAD_SIGNAL`, `CONFIG_RELOAD_DEBOUNCE_SECONDS`, `CONFIG_RELOAD_VALIDATE_COMMAND`(JSON 문자열 배열). 이름이 `cmd/watcher/main.go`와 `internal/webhook/v1/pod_webhook.go` 양쪽에 상수로 따로 정의되어 있고, 스크립트에도 `CONFIG_RELOAD_DIR`가 있다. 하나를 바꾸면 다른 쪽도 같이 바꾼다.
 
 **웹훅**
 
 - **주입은 Pod에 한다.** `PodDefaulter`는 애노테이션 `reload.nagisatosanae.github.io/inject: "true"`가 있는 Pod가 만들어질 때, 그 Deployment를 가리키는 정책을 읽어, 정책이 적은 container마다 ConfigMap volume, mount, env를 넣는다. env는 세 개이고, 정책에 검사 명령이 있으면 네 개다. Deployment는 고치지 않는다. 애노테이션은 Deployment의 `metadata`가 아니라 Pod 템플릿에 붙인다.
 - **웹훅은 정책만 읽는다.** Deployment 이름은 Pod 자신에게서 알아낸다(소유자 ReplicaSet 이름에서 `pod-template-hash`를 뗀다).
-- **전부 아니면 전무다.** container 하나라도 설정을 받을 수 없으면 아무것도 넣지 않는다. 문제의 종류: 정책 없음, container 없음, 우리 env 이름 넷 중 하나를 사용자가 이미 씀, mount 경로에 다른 것이 있음(같은 ConfigMap이면 그대로 쓴다), 같은 ConfigMap이 그 경로에 `subPath`로 mount됨, 한 Deployment를 두 정책이 가리킴, 정책에 container 목록이 없음(0.2의 모양), Deployment의 Pod가 아님, 정책을 읽지 못함.
+- **전부 아니면 전무다.** container 하나라도 설정을 받을 수 없으면 아무것도 넣지 않는다. 문제의 종류: 정책 없음, container 없음, 우리 env 이름 넷 중 하나를 사용자가 이미 씀, mount 경로에 다른 것이 있음(같은 ConfigMap이면 그대로 쓴다), 같은 ConfigMap이 그 경로에 `subPath`로 mount됨, 한 Deployment를 두 정책이 가리킴, Deployment의 Pod가 아님, 정책을 읽지 못함.
 - **`failurePolicy`가 문제를 어떻게 다룰지 정한다.** `Fail`(기본)이면 Pod를 거부하고 이유를 메시지에 적는다. `Ignore`면 사용자가 쓴 그대로 통과시킨다. 차트 값 `webhook.failurePolicy` 하나가 웹훅 등록(API server가 웹훅에 닿지 못했을 때)과 manager 인자 `--webhook-failure-policy`(웹훅이 문제를 발견했을 때) 양쪽에 들어간다. 둘이 어긋나면 안 된다.
 - **웹훅은 정책의 spec에 있는 값만 넣는다.** Pod에 넣는 값은 모두 spec에서 온다. 코드에 고정된 것은 env 이름, volume 이름의 앞부분처럼 넣는 방식뿐이다. spec에 없는 정보를 Pod에 반영하지 않는다.
 - **Deployment마다 정책은 하나다.** `ConfigReloadPolicyValidator`는 정책을 만들 때(CREATE) 같은 Deployment를 가리키는 정책이 이미 있으면 거부한다. `workloadRef`는 고칠 수 없으므로 CREATE만 본다. 이 검사는 `--webhook-failure-policy`와 상관없이 거부한다. 정책을 거부해도 앱은 다치지 않기 때문이다. 동시에 만든 두 정책은 둘 다 통과할 수 있고, 그 경우는 Pod를 만들 때 문제로 잡힌다. 한 정책에 같은 container를 두 번 적는 것은 CRD의 목록 규칙(`listType=map`)이 막는다. 웹훅이 내려가 있으면 `Fail`에서는 정책을 새로 만들 수 없다.
@@ -64,7 +64,7 @@ reload는 부가 기능이다. 온전하게 동작해야 하지만, 이 기능 �
 - **controller는 정책의 status만 쓴다.** Deployment와 Pod는 읽기만 하고, 권한도 읽기뿐이다. 반복 reconcile이 무언가를 쓰면 버그다.
 - **status는 Pod를 세어 적는다.** `status.pods`는 그 Deployment의 Pod 중 애노테이션이 있는 것, `status.injectedPods`는 그중 지금 정책이 만드는 표시와 같은 표시를 가진 것이다. Ready의 reason은 `Injected`, `Accepted`, `NotInjected`, `Outdated`, `WorkloadNotFound`, `ContainerNotFound`, `NotOptedIn`이다.
 - **Pod가 생기거나 없어지면 다시 본다.** Pod는 metadata만 캐시에 둔다. Ready가 아니면 30초, Ready면 5분 뒤에도 다시 본다.
-- **돌고 있는 것은 건드리지 않는다.** 정책을 지워도, 정책을 고쳐도 돌고 있는 Pod는 그대로다. 걷어내기도 다시 띄우기도 하지 않는다. finalizer도 없다. 0.1, 0.2에서 올라오는 경우는 controller가 따로 다루지 않는다(차트 README에 새로 설치하라고 적었다). 삭제 중인 정책에는 status를 쓰지 않는다.
+- **돌고 있는 것은 건드리지 않는다.** 정책을 지워도, 정책을 고쳐도 돌고 있는 Pod는 그대로다. 걷어내기도 다시 띄우기도 하지 않는다. finalizer도 없다. 0.1, 0.2에서 올라오는 경우는 controller도 웹훅도 watcher도 따로 다루지 않는다(차트 README에 새로 설치하라고 적었다). 삭제 중인 정책에는 status를 쓰지 않는다.
 
 **배포**
 

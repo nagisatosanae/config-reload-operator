@@ -78,9 +78,10 @@ func main() {
 	case len(args) == 1 && args[0] == flagHealthcheck:
 		os.Exit(healthcheck())
 	default:
-		// Up to 0.1 the watcher started the app itself: "watcher -- COMMAND".
-		// Say so clearly, or an old image would run with no app in it.
-		log.Fatalf("unknown arguments %q: the watcher no longer starts the app, "+
+		// Some tools take the app as their arguments, as "tini -- COMMAND"
+		// does. The watcher does not. Say so clearly, or an image written
+		// that way would run with no app in it.
+		log.Fatalf("unknown arguments %q: the watcher does not start the app, "+
 			"make watcher-entrypoint.sh the start command of the image", args)
 	}
 }

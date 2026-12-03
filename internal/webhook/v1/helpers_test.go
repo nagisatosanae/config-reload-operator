@@ -17,14 +17,11 @@ limitations under the License.
 package v1
 
 import (
-	"context"
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	reloadv1alpha1 "github.com/nagisatosanae/config-reload-operator/api/v1alpha1"
 	"github.com/nagisatosanae/config-reload-operator/internal/testutil"
@@ -36,38 +33,6 @@ import (
 
 func ev(name, value string) corev1.EnvVar {
 	return corev1.EnvVar{Name: name, Value: value}
-}
-
-// onePolicy is a reader that knows one policy and nothing else.
-type onePolicy struct {
-	policy reloadv1alpha1.ConfigReloadPolicy
-}
-
-func (onePolicy) Get(context.Context, client.ObjectKey, client.Object, ...client.GetOption) error {
-	return errors.New("not used")
-}
-
-func (o onePolicy) List(_ context.Context, list client.ObjectList, _ ...client.ListOption) error {
-	policies, ok := list.(*reloadv1alpha1.ConfigReloadPolicyList)
-	if !ok {
-		return errors.New("only policies can be listed")
-	}
-	policies.Items = []reloadv1alpha1.ConfigReloadPolicy{o.policy}
-	return nil
-}
-
-// A policy that was stored by an earlier version has no list of containers.
-// The API server does not let such a policy in any more, so the test hands
-// it to the webhook directly.
-func TestInjectForTurnsDownAPolicyOfAnEarlierVersion(t *testing.T) {
-	old := testutil.NewPolicy("web-reload", "web")
-	old.Spec.Containers = nil
-	defaulter := &PodDefaulter{Client: onePolicy{policy: *old}}
-
-	_, err := defaulter.injectFor(context.Background(), testutil.Namespace, "web", testutil.NewPod("web"))
-	if err == nil || !strings.Contains(err.Error(), "names no container") {
-		t.Fatalf("err = %v, want the reason that the policy names no container", err)
-	}
 }
 
 func TestEnsureMountAddsAVolumeWithANewName(t *testing.T) {
