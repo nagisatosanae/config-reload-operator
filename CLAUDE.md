@@ -50,7 +50,7 @@ reload는 부가 기능이다. 온전하게 동작해야 하지만, 이 기능 �
 
 - **주입은 Pod에 한다.** `PodDefaulter`는 애노테이션 `reload.nagisatosanae.github.io/inject: "true"`가 있는 Pod가 만들어질 때, 그 Deployment를 가리키는 정책을 읽어, 정책이 적은 container마다 ConfigMap volume, mount, env를 넣는다. env는 세 개이고, 정책에 검사 명령이 있으면 네 개다. Deployment는 고치지 않는다. 애노테이션은 Deployment의 `metadata`가 아니라 Pod 템플릿에 붙인다.
 - **웹훅은 정책만 읽는다.** Deployment 이름은 Pod 자신에게서 알아낸다(소유자 ReplicaSet 이름에서 `pod-template-hash`를 뗀다).
-- **전부 아니면 전무다.** container 하나라도 설정을 받을 수 없으면 아무것도 넣지 않는다. 문제의 종류: 정책 없음, container 없음, 우리 env 이름 넷 중 하나를 사용자가 이미 씀, mount 경로에 다른 것이 있음(같은 ConfigMap이면 그대로 쓴다), 같은 ConfigMap이 그 경로에 `subPath`로 mount됨, 한 Deployment를 두 정책이 가리킴, Deployment의 Pod가 아님, 정책을 읽지 못함.
+- **전부 아니면 전무다.** container 하나라도 설정을 받을 수 없으면 아무것도 넣지 않는다. 문제의 종류: 정책 없음, 정책에 container가 하나도 없음(CRD가 막지만, 그런 정책이 저장되어 있을 때), container 없음, 우리 env 이름 넷 중 하나를 사용자가 이미 씀, mount 경로에 다른 것이 있음(같은 ConfigMap이면 그대로 쓴다), 같은 ConfigMap이 그 경로에 `subPath`로 mount됨, 한 Deployment를 두 정책이 가리킴, Deployment의 Pod가 아님, 정책을 읽지 못함.
 - **`failurePolicy`가 문제를 어떻게 다룰지 정한다.** `Fail`(기본)이면 Pod를 거부하고 이유를 메시지에 적는다. `Ignore`면 사용자가 쓴 그대로 통과시킨다. 차트 값 `webhook.failurePolicy` 하나가 웹훅 등록(API server가 웹훅에 닿지 못했을 때)과 manager 인자 `--webhook-failure-policy`(웹훅이 문제를 발견했을 때) 양쪽에 들어간다. 둘이 어긋나면 안 된다.
 - **웹훅은 정책의 spec에 있는 값만 넣는다.** Pod에 넣는 값은 모두 spec에서 온다. 코드에 고정된 것은 env 이름, volume 이름의 앞부분처럼 넣는 방식뿐이다. spec에 없는 정보를 Pod에 반영하지 않는다.
 - **Deployment마다 정책은 하나다.** `ConfigReloadPolicyValidator`는 정책을 만들 때(CREATE) 같은 Deployment를 가리키는 정책이 이미 있으면 거부한다. `workloadRef`는 고칠 수 없으므로 CREATE만 본다. 이 검사는 `--webhook-failure-policy`와 상관없이 거부한다. 정책을 거부해도 앱은 다치지 않기 때문이다. 동시에 만든 두 정책은 둘 다 통과할 수 있고, 그 경우는 Pod를 만들 때 문제로 잡힌다. 한 정책에 같은 container를 두 번 적는 것은 CRD의 목록 규칙(`listType=map`)이 막는다. 웹훅이 내려가 있으면 `Fail`에서는 정책을 새로 만들 수 없다.

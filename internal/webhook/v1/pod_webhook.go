@@ -161,6 +161,12 @@ func (d *PodDefaulter) injectFor(ctx context.Context, namespace, deployment stri
 			policies[0].Name, policies[1].Name, deployment)
 	}
 	policy := &policies[0]
+	// A policy without containers has nothing to give the Pod. The CRD does
+	// not let one in. If one is stored anyway, the Pod must not get the mark
+	// of a Pod that has its settings.
+	if len(policy.Spec.Containers) == 0 {
+		return nil, fmt.Errorf("policy %q names no container", policy.Name)
+	}
 
 	out := pod.DeepCopy()
 	for i := range policy.Spec.Containers {

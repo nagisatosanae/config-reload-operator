@@ -17,11 +17,14 @@ limitations under the License.
 package v1
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	reloadv1alpha1 "github.com/nagisatosanae/config-reload-operator/api/v1alpha1"
 	"github.com/nagisatosanae/config-reload-operator/internal/testutil"
@@ -33,6 +36,41 @@ import (
 
 func ev(name, value string) corev1.EnvVar {
 	return corev1.EnvVar{Name: name, Value: value}
+}
+
+// onePolicy is a reader that knows one policy and nothing else.
+type onePolicy struct {
+	policy reloadv1alpha1.ConfigReloadPolicy
+}
+
+func (onePolicy) Get(context.Context, client.ObjectKey, client.Object, ...client.GetOption) error {
+	return errors.New("not used")
+}
+
+func (o onePolicy) List(_ context.Context, list client.ObjectList, _ ...client.ListOption) error {
+	policies, ok := list.(*reloadv1alpha1.ConfigReloadPolicyList)
+	if !ok {
+		return errors.New("only policies can be listed")
+	}
+	policies.Items = []reloadv1alpha1.ConfigReloadPolicy{o.policy}
+	return nil
+}
+
+// The API server does not let in a policy without containers, so the test
+// hands one to the webhook directly. The Pod must be turned down. Without
+// the check it would pass with an empty mark and no settings.
+func TestInjectForTurnsDownAPolicyWithoutContainers(t *testing.T) {
+	empty := testutil.NewPolicy("web-reload", "web")
+	empty.Spec.Containers = nil
+	defaulter := &PodDefaulter{Client: onePolicy{policy: *empty}}
+
+	out, err := defaulter.injectFor(context.Background(), testutil.Namespace, "web", testutil.NewPod("web"))
+	if err == nil || !strings.Contains(err.Error(), "names no container") {
+		t.Fatalf("err = %v, want the reason that the policy names no container", err)
+	}
+	if out != nil {
+		t.Fatalf("got a Pod with annotations %v, want no Pod", out.Annotations)
+	}
 }
 
 func TestEnsureMountAddsAVolumeWithANewName(t *testing.T) {
