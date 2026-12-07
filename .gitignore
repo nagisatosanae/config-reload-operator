@@ -31,3 +31,9 @@ go.work
 
 # Personal notes, not published
 notes/
+
+# Claude Code settings of one person, not shared
+.claude/settings.local.json
+
+# Working files, not published
+reference/

@@ -1,0 +1,36 @@
+{
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "permissions": {
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git tag *)",
+      "PowerShell(git commit *)",
+      "PowerShell(git push *)",
+      "PowerShell(git tag *)"
+    ],
+    "deny": [
+      "Edit(/api/v1alpha1/zz_generated.deepcopy.go)",
+      "Edit(/config/crd/bases/**)",
+      "Edit(/config/rbac/role.yaml)",
+      "Edit(/charts/config-reload-operator/crds/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PROJECT_DIR}/.claude/hooks/cluster-guard.sh\"",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

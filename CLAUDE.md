@@ -33,6 +33,7 @@ reload는 부가 기능이다. 온전하게 동작해야 하지만, 이 기능 �
 | `demo/fluentd/` | 데모 이미지(Fluentd + watcher)와 매니페스트. |
 | `test/e2e/` | kind 클러스터에서 README의 quick start를 돌리는 e2e 테스트. 빌드 태그 `e2e`가 있을 때만 빌드된다. |
 | `docs/` | 추가 문서. 설계 이유는 [docs/design.md](docs/design.md), 이미지와 릴리스 방법은 [docs/images.md](docs/images.md). |
+| `.claude/` | Claude Code 설정: 권한 규칙과 훅(`settings.json`, `hooks/`), 스킬(`skills/`), 검토용 subagent(`agents/`). 아래 "Claude Code 설정"에 적었다. |
 | `notes/`, `reference/` | 개인 학습 노트와 작업용 참고 파일. git에 들어가지 않는다. |
 
 ### 꼭 알아야 할 동작
@@ -94,7 +95,7 @@ make docker-build IMG=manager:dev     # manager 이미지
 ```
 
 - `api/v1alpha1/*_types.go`나 `+kubebuilder` 마커를 고치면 `make manifests generate`를 실행하고 생성된 파일을 같이 커밋 대상에 넣는다.
-- 생성 파일은 손으로 고치지 않는다: `zz_generated.deepcopy.go`, `config/crd/bases/`, `config/rbac/role.yaml`, `charts/config-reload-operator/crds/`.
+- 생성 파일은 손으로 고치지 않는다: `zz_generated.deepcopy.go`, `config/crd/bases/`, `config/rbac/role.yaml`, `charts/config-reload-operator/crds/`. 같은 목록이 `.claude/settings.json`의 `permissions.deny`에 있어서 Claude가 직접 고치려 하면 거부된다. 하나를 바꾸면 다른 쪽도 같이 바꾼다.
 - controller의 RBAC 마커를 고치면 차트의 `templates/rbac.yaml`도 같은 규칙으로 맞춘다. 웹훅용 권한은 차트에만 있다.
 - 이미지 셋 모두 Go 빌드를 Dockerfile의 첫 단계에서 한다. watcher 빌드는 `cmd/watcher/Dockerfile`과 `demo/fluentd/Dockerfile` 양쪽에 같은 내용으로 있다. 하나를 바꾸면 다른 쪽도 같이 바꾼다. `.dockerignore`가 기본으로 모든 파일을 빼므로, 이미지에 넣을 파일은 거기에 다시 넣어 줘야 한다.
 - 텍스트 파일은 LF로 저장한다(`.gitattributes`). 시작 스크립트가 CRLF면 container가 뜨지 않는다.
@@ -111,13 +112,23 @@ make docker-build IMG=manager:dev     # manager 이미지
 
 - 기본 브랜치는 `main`, 평소 작업은 `develop`에서 한다.
 - GitHub Actions: push와 PR마다 `test.yml`, `test-e2e.yml`, `lint.yml`이 돈다. `v*` 태그를 push하면 `images.yml`이 `watcher`, `demo-fluentd`, `manager` 이미지를 ghcr.io에 올린다.
-- 릴리스할 때 버전을 맞춰야 하는 곳: `charts/config-reload-operator/Chart.yaml`(`version`, `appVersion`), `demo/fluentd/k8s.yaml`의 이미지 태그, README와 `docs/images.md`와 `cmd/watcher/Dockerfile` 주석의 watcher 이미지 태그.
+- 릴리스할 때 버전을 맞춰야 하는 곳: `charts/config-reload-operator/Chart.yaml`(`version`, `appVersion`), `demo/fluentd/k8s.yaml`의 이미지 태그, README와 `docs/images.md`와 `cmd/watcher/Dockerfile` 주석의 watcher 이미지 태그, `docs/images.md`의 태그 명령. `.claude/skills/release/check-versions.sh`가 이 자리들을 확인한다. 자리가 늘거나 줄면 스크립트도 같이 바꾼다. 개요 슬라이드에도 지금 버전이 한 번 적혀 있다.
 - operator와 watcher는 같은 버전끼리 쓴다. env 이름이 둘 사이의 약속이기 때문이다.
+
+## Claude Code 설정
+
+`.claude/` 아래에 있고 모두 커밋된다. 항상 지킬 규칙은 이 파일에 두고, 가끔 필요한 절차는 스킬에 둔다. 규칙 가운데 어기면 안 되는 것은 설정이 강제한다.
+
+- **`settings.json`**: 커밋과 PR에 Claude의 서명을 넣지 않는다. `git commit`, `git push`, `git tag`는 실행하기 전에 묻는다. 생성 파일 네 곳은 직접 고칠 수 없다(`make manifests generate`가 쓰는 것은 막지 않는다).
+- **`hooks/cluster-guard.sh`**: kubectl이나 helm이 `docker-desktop`, `kind-*`가 아닌 클러스터를 향하면 실행하기 전에 묻는다. 명령의 글자만 보므로 스크립트나 make 안에서 부르는 것은 보지 못하고, 반대로 다른 클러스터 이름을 글자로 언급만 한 명령도 묻는다. 고치면 `sh .claude/hooks/cluster-guard_test.sh`를 돌린다.
+- **스킬**: `release`(버전 맞추기부터 태그 명령까지. 사용자가 `/release 버전`으로만 시작한다), `handover`(커밋 메시지 파일과 명령 넘기기), `change-api-types`(타입과 마커를 고친 뒤의 절차), `add-webhook`(웹훅을 손으로 추가하는 절차), `conventions`(글 쓰는 규칙).
+- **`agents/app-safety-reviewer.md`**: 변경을 "앱의 안전이 먼저"라는 원칙으로 다시 읽는 읽기 전용 subagent. watcher, 웹훅, controller, 차트를 고친 뒤 넘기기 전에 쓴다.
+- 스킬과 이 파일에 같이 적힌 것(생성 파일 목록, 버전을 맞추는 곳, 고정된 이름)은 하나를 바꾸면 다른 쪽도 같이 바꾼다.
 
 ## 작업 규칙
 
-- **커밋과 push는 사용자가 직접 한다.** `git commit`, `git push`, `git tag`를 실행하지 않는다.
-- **저장소에 들어가는 글은 영어로 쓴다.** 코드 주석, 커밋 메시지, README, docs 모두 짧고 쉬운 문장의 영어다. 이 파일만 예외로 한글이다.
+- **커밋과 push는 사용자가 직접 한다.** `git commit`, `git push`, `git tag`를 실행하지 않는다. 넘길 때는 `handover` 스킬을 따른다.
+- **저장소에 들어가는 글은 영어로 쓴다.** 코드 주석, 커밋 메시지, README, docs 모두 짧고 쉬운 문장의 영어다. 이 파일과 `docs/`의 개요 슬라이드만 예외로 한글이다. 자세한 규칙은 `conventions` 스킬에 있다.
 - **`notes/`의 내용은 커밋되는 파일에 옮기지 않는다.**
 - **README는 요청받은 부분만 고친다.** 섹션이나 목록을 임의로 늘리지 않는다.
 - 고정된 이름을 바꾸지 않는다: 저장소와 차트 `config-reload-operator`, kind `ConfigReloadPolicy`, 바이너리 `manager`와 `watcher`.
